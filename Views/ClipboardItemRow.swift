@@ -111,13 +111,21 @@ struct ClipboardItemRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8 * zoomScale)
-        .background(backgroundColor)
-        .cornerRadius(8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(backgroundColor)
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(
-                    isPrimarySelection ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08),
-                    lineWidth: 0.5
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: isPrimarySelection
+                            ? [Color.accentColor.opacity(0.65), Color.accentColor.opacity(0.25)]
+                            : [Color.white.opacity(0.20), Color.white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
                 )
         )
         .onHover { hovering in

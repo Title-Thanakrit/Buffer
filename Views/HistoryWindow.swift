@@ -163,11 +163,11 @@ class HistoryWindowController: NSWindowController {
         let visualEffectView = NSVisualEffectView(
             frame: NSRect(origin: .zero, size: Self.defaultWindowSize)
         )
-        visualEffectView.material = .hudWindow
+        visualEffectView.material = .popover
         visualEffectView.blendingMode = .behindWindow
         visualEffectView.state = .active
         visualEffectView.wantsLayer = true
-        visualEffectView.layer?.cornerRadius = 12
+        visualEffectView.layer?.cornerRadius = 16
         visualEffectView.layer?.masksToBounds = true
 
         hostingView.frame = visualEffectView.bounds
@@ -209,7 +209,11 @@ class HistoryWindowController: NSWindowController {
         // Compute reset decision *before* super.showWindow fires didBecomeKeyNotification
         // → bufferWindowDidOpen, so the content view onReceive handler sees the right value.
         shouldResetOnOpen = shouldResetSearch
-        ensureWindowIsVisibleOnScreen()
+        if SettingsManager.shared.openAtCaret {
+            positionNearCaretOrMouse()
+        } else {
+            ensureWindowIsVisibleOnScreen()
+        }
         super.showWindow(sender)
         // The panel is non-activating: it takes key focus without switching the active
         // app. Do not add NSApp.activate here. It costs a 200-350 ms app switch, and macOS
@@ -229,6 +233,93 @@ class HistoryWindowController: NSWindowController {
             window.center()
         }
     }
+
+    /// Experimental: Position the popup near the active text caret (via Accessibility API),
+    /// falling back to the focused UI element or current mouse cursor.
+    private func positionNearCaretOrMouse() {
+        guard let window = window else { return }
+        let winSize = window.frame.size
+        let anchorPoint = activeCaretScreenPoint() ?? NSEvent.mouseLocation
+
+        // Find the screen containing the anchor point
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(anchorPoint) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        // Place slightly below and to the right of the caret, clamped to visible screen bounds
+        var x = anchorPoint.x + 8
+        var y = anchorPoint.y - winSize.height - 12
+
+        // If placing below would clip the bottom, place above the caret instead
+        if y < visible.minY + 8 {
+            y = anchorPoint.y + 24
+        }
+
+        x = max(visible.minX + 8, min(x, visible.maxX - winSize.width - 8))
+        y = max(visible.minY + 8, min(y, visible.maxY - winSize.height - 8))
+
+        window.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    /// Queries macOS Accessibility for the focused text caret's bottom-left screen coordinate.
+    private func activeCaretScreenPoint() -> NSPoint? {
+        guard AXIsProcessTrusted() else { return nil }
+        let systemWide = AXUIElementCreateSystemWide()
+
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+              let focusedObj = focusedRef else {
+            return nil
+        }
+        let focusedElement = focusedObj as! AXUIElement
+
+        // Primary screen height is the origin reference for AX (top-left) -> AppKit (bottom-left) conversion
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return nil }
+
+        // 1. Try exact text caret bounds via kAXSelectedTextRangeAttribute
+        var rangeRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(focusedElement, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+           let rangeVal = rangeRef {
+            var boundsRef: CFTypeRef?
+            if AXUIElementCopyParameterizedAttributeValue(
+                focusedElement,
+                kAXBoundsForRangeParameterizedAttribute as CFString,
+                rangeVal,
+                &boundsRef
+            ) == .success,
+               let boundsVal = boundsRef,
+               CFGetTypeID(boundsVal) == AXValueGetTypeID() {
+                var rect = CGRect.zero
+                if AXValueGetValue(boundsVal as! AXValue, .cgRect, &rect),
+                   rect.origin.x != 0 || rect.origin.y != 0 {
+                    let appKitY = primaryHeight - (rect.origin.y + rect.size.height)
+                    return NSPoint(x: rect.origin.x, y: appKitY)
+                }
+            }
+        }
+
+        // 2. Fallback: focused text box origin + size
+        var posRef: CFTypeRef?
+        var sizeRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(focusedElement, kAXPositionAttribute as CFString, &posRef) == .success,
+           let posVal = posRef,
+           CFGetTypeID(posVal) == AXValueGetTypeID() {
+            var pos = CGPoint.zero
+            var size = CGSize.zero
+            if AXValueGetValue(posVal as! AXValue, .cgPoint, &pos) {
+                if AXUIElementCopyAttributeValue(focusedElement, kAXSizeAttribute as CFString, &sizeRef) == .success,
+                   let sizeVal = sizeRef,
+                   CFGetTypeID(sizeVal) == AXValueGetTypeID() {
+                    AXValueGetValue(sizeVal as! AXValue, .cgSize, &size)
+                }
+                let appKitY = primaryHeight - (pos.y + min(size.height, 40))
+                return NSPoint(x: pos.x, y: appKitY)
+            }
+        }
+
+        return nil
+    }
 }
 
 extension Notification.Name {
@@ -241,6 +332,7 @@ extension Notification.Name {
     static let bufferOpenHistoryWindow = Notification.Name("bufferOpenHistoryWindow")
     static let bufferOpenSettingsWindow = Notification.Name("bufferOpenSettingsWindow")
     static let bufferThemeChanged = Notification.Name("bufferThemeChanged")
+    static let bufferStorageLocationChanged = Notification.Name("bufferStorageLocationChanged")
 }
 
 /// Pure helper for contiguous selection range calculations
@@ -635,30 +727,46 @@ struct HistoryContentView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            // Search bar
+            // Minimal search bar (includes subtle settings gear icon)
             searchBar
-
-            // Type filter chips
-            filterChips
 
             // Tag autocomplete (when typing #...)
             if showTagAutocomplete && !store.allTags.isEmpty {
                 tagAutocompleteBar
             }
 
-            Divider()
-
-            // Minimal single-column list (right-side detailPane removed)
+            // Minimal single-column list (top filter chips & bottom action bar removed)
             listPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            
-            Divider()
-            
-            // Bottom action bar
-            actionBar
         }
         .frame(minWidth: 300, minHeight: 340)
-        .background(Color.clear)
+        .background(
+            // Liquid-Glass subtle top-to-bottom specular sheen
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(colorScheme == .dark ? 0.08 : 0.35),
+                    Color.clear
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .overlay(
+            // Liquid-Glass crisp specular rim light
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(colorScheme == .dark ? 0.28 : 0.65),
+                            Color.white.opacity(colorScheme == .dark ? 0.06 : 0.18)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+        )
         .ignoresSafeArea()
         .onChange(of: settings.contentZoomScale) { _ in
             withAnimation(.easeInOut(duration: 0.15)) {
@@ -863,17 +971,8 @@ struct HistoryContentView: View {
             editText = ""
             editingItemID = nil
             
-            // Determine target selection:
-            // • Within threshold + saved UUID still in filtered list → restore it
-            // • Otherwise → first unpinned item (or first if all pinned)
-            let targetID: UUID?
-            if !shouldResetOnOpen,
-               let saved = savedSelectedID,
-               currentFiltered.contains(where: { $0.id == saved }) {
-                targetID = saved
-            } else {
-                targetID = (currentFiltered.first(where: { !$0.isPinned }) ?? currentFiltered.first)?.id
-            }
+            // Always highlight the most recently copied item when opening (first unpinned, or first if all pinned)
+            let targetID: UUID? = (currentFiltered.first(where: { !$0.isPinned }) ?? currentFiltered.first)?.id
             selectedID = targetID
             if let id = targetID {
                 selectedIDs = [id]

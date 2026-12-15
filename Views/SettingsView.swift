@@ -383,7 +383,82 @@ struct SettingsView: View {
                 }
             }
             
-            // 5. About Section
+            // 5. Window & Storage
+            settingsCard(title: "WINDOW & STORAGE") {
+                settingsRow {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("Open Near Text Cursor")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Experimental")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(.orange)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.orange.opacity(0.14))
+                                .cornerRadius(4)
+                        }
+                        Text("Positions the popup at the active text box like Windows Win+V (falls back to mouse cursor)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $settings.openAtCaret)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .onChange(of: settings.openAtCaret) { _ in
+                            settings.save()
+                        }
+                }
+
+                rowDivider
+
+                settingsRow {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Data Storage Folder")
+                            .font(.system(size: 13, weight: .medium))
+                        Text((settings.effectiveStorageDirectory.path as NSString).abbreviatingWithTildeInPath)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    HStack(spacing: 6) {
+                        if !settings.customStoragePath.isEmpty {
+                            Button("Reset") {
+                                settings.customStoragePath = ""
+                                settings.save()
+                                NotificationCenter.default.post(name: .bufferStorageLocationChanged, object: nil)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        Button("Reveal") {
+                            NSWorkspace.shared.open(settings.effectiveStorageDirectory)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        Button("Choose…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = true
+                            panel.canChooseFiles = false
+                            panel.canCreateDirectories = true
+                            panel.prompt = "Select Folder"
+                            panel.message = "Choose where Buffer stores its clipboard history database and images."
+                            if panel.runModal() == .OK, let url = panel.url {
+                                settings.customStoragePath = url.path
+                                settings.save()
+                                NotificationCenter.default.post(name: .bufferStorageLocationChanged, object: nil)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            // 6. About Section
             aboutSection
         }
     }
