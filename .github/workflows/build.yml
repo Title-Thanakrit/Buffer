@@ -50,3 +50,4 @@ jobs:
           name: Buffer-Minimal
           path: Buffer-Minimal.zip
           archive: false
+          overwrite: true
