@@ -105,6 +105,8 @@ class SettingsManager: ObservableObject {
     private let preserveRichTextKey = "preserveRichText"
     private let downloadRemoteImagesKey = "downloadRemoteImages"
     private let appThemeKey = "appTheme"
+    private let openAtCaretKey = "openAtCaret"
+    private let customStoragePathKey = "customStoragePath"
 
     static let zoomLevels: [Double] = [0.8, 0.9, 1.0, 1.15, 1.3, 1.5]
     static let defaultZoomScale: Double = 1.0
@@ -128,6 +130,23 @@ class SettingsManager: ObservableObject {
     // Opt-in: download remote images referenced in copied HTML so browser text+image
     // selections capture their pictures. Default OFF - it makes network requests on copy.
     @Published var downloadRemoteImages: Bool = false
+    @Published var openAtCaret: Bool = false
+    @Published var customStoragePath: String = ""
+
+    /// Returns the active storage directory (custom path if set, otherwise default Application Support)
+    var effectiveStorageDirectory: URL {
+        let trimmed = customStoragePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        #if DEBUG
+        let folderName = "Buffer-dev"
+        #else
+        let folderName = "Buffer"
+        #endif
+        return appSupport.appendingPathComponent(folderName, isDirectory: true)
+    }
     
     private init() {
         // Initialize with defaults first, then load saved values
@@ -201,6 +220,8 @@ class SettingsManager: ObservableObject {
         // returns false for a missing key)
         self.preserveRichText = defaults.object(forKey: preserveRichTextKey) as? Bool ?? true
         self.downloadRemoteImages = defaults.object(forKey: downloadRemoteImagesKey) as? Bool ?? false
+        self.openAtCaret = defaults.object(forKey: openAtCaretKey) as? Bool ?? false
+        self.customStoragePath = defaults.string(forKey: customStoragePathKey) ?? ""
 
         // Load app theme
         if let savedThemeString = defaults.string(forKey: appThemeKey),
@@ -226,6 +247,8 @@ class SettingsManager: ObservableObject {
         defaults.set(preserveRichText, forKey: preserveRichTextKey)
         defaults.set(downloadRemoteImages, forKey: downloadRemoteImagesKey)
         defaults.set(appTheme.rawValue, forKey: appThemeKey)
+        defaults.set(openAtCaret, forKey: openAtCaretKey)
+        defaults.set(customStoragePath, forKey: customStoragePathKey)
     }
 
     func applyTheme(_ theme: AppTheme? = nil) {

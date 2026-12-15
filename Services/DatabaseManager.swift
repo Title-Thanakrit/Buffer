@@ -44,6 +44,18 @@ final class DatabaseManager {
             print("[DatabaseManager] Database initialized at \(path)")
         }
     }
+
+    /// Close the current SQLite connection and reopen at a new database URL.
+    func closeAndReinitialize(databaseURL: URL) {
+        queue.sync {
+            if let existing = db {
+                sqlite3_close(existing)
+                db = nil
+            }
+            isInitialized = false
+        }
+        initialize(databaseURL: databaseURL)
+    }
     
     private func executeRawSQL(_ sql: String) {
         var err: UnsafeMutablePointer<CChar>?

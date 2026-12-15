@@ -19,16 +19,10 @@ class ClipboardStore: ObservableObject {
     private let saveQueue = DispatchQueue(label: "com.buffer.save", qos: .utility)
     private var ocrInProgress: Set<UUID> = []
     
+    private var activeStorageDirectory: URL = SettingsManager.shared.effectiveStorageDirectory
+
     private var storageDirectory: URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        // Debug builds use a separate data directory so running from Xcode never
-        // reads or overwrites the real release app's clipboard history.
-        #if DEBUG
-        let folderName = "Buffer-dev"
-        #else
-        let folderName = "Buffer"
-        #endif
-        return appSupport.appendingPathComponent(folderName, isDirectory: true)
+        activeStorageDirectory
     }
     
     private var historyFileURL: URL {
@@ -59,6 +53,38 @@ class ClipboardStore: ObservableObject {
             name: .bufferHistoryLimitChanged,
             object: nil
         )
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleStorageLocationChanged),
+            name: .bufferStorageLocationChanged,
+            object: nil
+        )
+    }
+
+    @objc private func handleStorageLocationChanged() {
+        let oldDir = activeStorageDirectory
+        let newDir = SettingsManager.shared.effectiveStorageDirectory
+        guard oldDir.standardizedFileURL != newDir.standardizedFileURL else { return }
+
+        try? fileManager.createDirectory(at: newDir, withIntermediateDirectories: true)
+
+        // If the destination doesn't already have a database, copy existing data over
+        let newDB = newDir.appendingPathComponent("buffer.sqlite")
+        if !fileManager.fileExists(atPath: newDB.path) {
+            for name in ["buffer.sqlite", "buffer.sqlite-wal", "buffer.sqlite-shm", "images", "texts"] {
+                let src = oldDir.appendingPathComponent(name)
+                let dst = newDir.appendingPathComponent(name)
+                if fileManager.fileExists(atPath: src.path) && !fileManager.fileExists(atPath: dst.path) {
+                    try? fileManager.copyItem(at: src, to: dst)
+                }
+            }
+        }
+
+        activeStorageDirectory = newDir
+        ensureDirectoriesExist()
+        DatabaseManager.shared.closeAndReinitialize(databaseURL: databaseFileURL)
+        loadHistory()
     }
     
     @objc private func handleLimitChanged() {
