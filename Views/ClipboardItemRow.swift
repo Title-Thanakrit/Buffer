@@ -18,14 +18,14 @@ struct ClipboardItemRow: View {
     private var backgroundColor: Color {
         if isMultiSelected && !isPrimarySelection {
             // Multi-selected item: distinct purple highlight
-            return Color.purple.opacity(0.15)
+            return Color.purple.opacity(0.20)
         } else if isPrimarySelection {
-            // Single selection: blue highlight (original behavior)
-            return Color.accentColor.opacity(0.25)
+            // Single selection: accent highlight
+            return Color.accentColor.opacity(0.28)
         } else if isHovered {
-            return Color.primary.opacity(0.06)
+            return Color.primary.opacity(0.11)
         }
-        return Color.clear
+        return Color.primary.opacity(0.05)
     }
     
     /// Truncated preview for list display - short and single line
@@ -33,9 +33,9 @@ struct ClipboardItemRow: View {
         let text = item.previewText
         // Replace newlines and extra whitespace with single space
         let singleLine = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        // Truncate to 50 characters for compact display
-        if singleLine.count > 50 {
-            return String(singleLine.prefix(50)) + "…"
+        // Truncate to 120 characters for 2-line minimal card display
+        if singleLine.count > 120 {
+            return String(singleLine.prefix(120)) + "…"
         }
         return singleLine
     }
@@ -48,9 +48,10 @@ struct ClipboardItemRow: View {
             
             // Content preview - truncated for list view
             Text(truncatedPreviewText)
-                .font(.system(size: 13 * zoomScale))
+                .font(.system(size: 12.5 * zoomScale))
                 .foregroundColor(.primary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
             
             Spacer(minLength: 0)
 
@@ -108,10 +109,17 @@ struct ClipboardItemRow: View {
                     .foregroundColor(.secondary.opacity(0.6))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6 * zoomScale)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8 * zoomScale)
         .background(backgroundColor)
-        .cornerRadius(4)
+        .cornerRadius(8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(
+                    isPrimarySelection ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08),
+                    lineWidth: 0.5
+                )
+        )
         .onHover { hovering in
             isHovered = hovering
         }

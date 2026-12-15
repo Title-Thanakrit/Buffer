@@ -27,9 +27,9 @@ private struct ChunkedTextState {
 
 /// Manages the floating history window
 class HistoryWindowController: NSWindowController {
-    static let windowAutosaveName = NSWindow.FrameAutosaveName("BufferHistoryWindow")
-    static let defaultWindowSize = NSSize(width: 700, height: 480)
-    static let minWindowSize = NSSize(width: 600, height: 400)
+    static let windowAutosaveName = NSWindow.FrameAutosaveName("BufferHistoryWindowMinimal")
+    static let defaultWindowSize = NSSize(width: 360, height: 460)
+    static let minWindowSize = NSSize(width: 300, height: 340)
 
     private let store: ClipboardStore
     private var previousApp: NSRunningApplication?
@@ -88,13 +88,10 @@ class HistoryWindowController: NSWindowController {
         
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
-        panel.backgroundColor = NSColor.windowBackgroundColor
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.isMovableByWindowBackground = true
         panel.hasShadow = true
-        
-        panel.contentView?.wantsLayer = true
-        panel.contentView?.layer?.cornerRadius = 10
-        panel.contentView?.layer?.masksToBounds = true
         panel.minSize = Self.minWindowSize
         
         let didRestore = panel.setFrameUsingName(Self.windowAutosaveName)
@@ -158,7 +155,24 @@ class HistoryWindowController: NSWindowController {
             }
         )
         
-        window?.contentView = NSHostingView(rootView: contentView)
+        let hostingView = NSHostingView(rootView: contentView)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        hostingView.autoresizingMask = [.width, .height]
+
+        let visualEffectView = NSVisualEffectView(
+            frame: NSRect(origin: .zero, size: Self.defaultWindowSize)
+        )
+        visualEffectView.material = .hudWindow
+        visualEffectView.blendingMode = .behindWindow
+        visualEffectView.state = .active
+        visualEffectView.wantsLayer = true
+        visualEffectView.layer?.cornerRadius = 12
+        visualEffectView.layer?.masksToBounds = true
+
+        hostingView.frame = visualEffectView.bounds
+        visualEffectView.addSubview(hostingView)
+        window?.contentView = visualEffectView
     }
 
     private func openSettings() {
@@ -634,24 +648,17 @@ struct HistoryContentView: View {
 
             Divider()
 
-            // Split pane: List + Detail
-            HSplitView {
-                // Left: List
-                listPane
-                    .frame(minWidth: 280, maxWidth: 350)
-                
-                // Right: Detail
-                detailPane
-                    .frame(minWidth: 300)
-            }
+            // Minimal single-column list (right-side detailPane removed)
+            listPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             
             Divider()
             
             // Bottom action bar
             actionBar
         }
-        .frame(minWidth: 600, minHeight: 400)
-        .background(Color(NSColor.windowBackgroundColor))
+        .frame(minWidth: 300, minHeight: 340)
+        .background(Color.clear)
         .ignoresSafeArea()
         .onChange(of: settings.contentZoomScale) { _ in
             withAnimation(.easeInOut(duration: 0.15)) {
@@ -1197,9 +1204,9 @@ struct HistoryContentView: View {
 
             Spacer()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.clear)
     }
 
     private var tagFilterMenu: some View {
@@ -1282,21 +1289,6 @@ struct HistoryContentView: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
-            // App branding
-            HStack(spacing: 5) {
-                Image(systemName: "doc.on.clipboard")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.accentColor)
-                Text("Buffer")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.primary)
-            }
-            .padding(.trailing, 2)
-
-            Color.primary.opacity(0.12)
-                .frame(width: 1, height: 14)
-                .padding(.trailing, 2)
-
             // Search icon
             Image(systemName: "magnifyingglass")
                 .foregroundColor(.secondary.opacity(0.7))
@@ -1322,7 +1314,7 @@ struct HistoryContentView: View {
                     .stroke(TagChip.color(for: tag).opacity(0.2), lineWidth: 0.5))
             }
 
-            TextField("Search, #tag, or type:image…", text: $searchText)
+            TextField("Search clipboard…", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($isSearchFocused)
@@ -1362,14 +1354,14 @@ struct HistoryContentView: View {
             .help("Settings (⌘,)")
             .onHover { isSettingsHovered = $0 }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(
-            Color(NSColor.controlBackgroundColor)
+            Color.clear
                 .overlay(
                     Rectangle()
                         .frame(height: 0.5)
-                        .foregroundColor(Color.primary.opacity(0.15)),
+                        .foregroundColor(Color.primary.opacity(0.12)),
                     alignment: .bottom
                 )
         )
@@ -1403,7 +1395,7 @@ struct HistoryContentView: View {
                 )
             }
         }
-        .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
+        .background(Color.clear)
     }
     
     private var detailPane: some View {
@@ -2348,9 +2340,7 @@ struct HistoryContentView: View {
     }
     
     private var actionBar: some View {
-        HStack(spacing: 12) {
-            navigationControls
-            
+        HStack(spacing: 10) {
             shortcutsButton
             
             contextIndicator
@@ -2359,14 +2349,14 @@ struct HistoryContentView: View {
             
             PasteButton(action: { if let item = selectedItem { onPaste(item) } })
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(
-            Color(NSColor.controlBackgroundColor)
+            Color.clear
                 .overlay(
                     Rectangle()
                         .frame(height: 0.5)
-                        .foregroundColor(Color.primary.opacity(0.15)),
+                        .foregroundColor(Color.primary.opacity(0.12)),
                     alignment: .top
                 )
         )
@@ -2425,8 +2415,7 @@ struct HistoryContentView: View {
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(Color(NSColor.controlBackgroundColor))
-                    .shadow(color: Color.black.opacity(0.04), radius: 1, x: 0, y: 1)
+                    .fill(Color.primary.opacity(isShortcutsHovered ? 0.12 : 0.06))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
@@ -2509,7 +2498,7 @@ struct HistoryContentView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Color.clear)
     }
 
     @ViewBuilder

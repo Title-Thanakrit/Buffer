@@ -32,7 +32,7 @@ struct ClipboardListView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVStack(spacing: 0) {
+                LazyVStack(spacing: 5) {
                     if items.contains(where: { $0.isPinned }) {
                         HStack(spacing: 4) {
                             Image(systemName: "pin")
@@ -75,30 +75,38 @@ struct ClipboardListView: View {
                                     // Shift+click: extend selection
                                     onExtendSelectionTo(item.id)
                                 } else {
-                                    // Regular click: single select
+                                    // Regular click: paste immediately (Windows Win+V style)
                                     onSelectSingle(item.id)
+                                    onPaste(item)
                                 }
                             },
                             alignment: .center
                         )
-                        .simultaneousGesture(
-                            TapGesture(count: 1)
-                                .onEnded { _ in
-                                    // This will be handled by ClickModifierDetector
-                                }
-                        )
-                        .highPriorityGesture(
-                            TapGesture(count: 2)
-                                .onEnded { _ in
-                                    selectedIndex = index
-                                    onSelect(item)
-                                    onDismiss()
-                                }
-                        )
+                        .contextMenu {
+                            Button("Paste") {
+                                onSelectSingle(item.id)
+                                onPaste(item)
+                            }
+                            Button("Copy Only") {
+                                onSelect(item)
+                                onDismiss()
+                            }
+                            Divider()
+                            Button(item.isPinned ? "Unpin" : "Pin") {
+                                store.togglePin(for: item)
+                            }
+                            Button(item.isBookmarked ? "Remove Bookmark" : "Bookmark") {
+                                store.toggleBookmark(for: item)
+                            }
+                            Divider()
+                            Button("Delete", role: .destructive) {
+                                onDelete(item)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
             .onChange(of: selectedIndex) { newValue in
                 // Only scroll if triggered by keyboard
