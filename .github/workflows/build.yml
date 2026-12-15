@@ -1,0 +1,37 @@
+name: Build Minimal Buffer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Buffer.app
+        run: |
+          xcodebuild -project Buffer.xcodeproj \
+            -scheme Buffer \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Buffer.app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/Build/Products/Release/Buffer.app \
+            Buffer-Minimal.zip
+
+      - name: Upload Buffer.app
+        uses: actions/upload-artifact@v7
+        with:
+          name: Buffer-Minimal
+          path: Buffer-Minimal.zip
+          archive: false
